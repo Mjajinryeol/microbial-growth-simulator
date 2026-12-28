@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="영양분의 양과 분포에 따른 미생물 군집 성장 격자 시뮬레이터">
+  <title>미생물 군집 성장 시뮬레이터</title>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./simulation.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span> 미생물 가상실험실</a>
+      <nav aria-label="페이지 이동"><a href="#experiment">시뮬레이션</a><a href="#comparison">실험 비교</a><a href="#about">모델 설명</a></nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <p class="eyebrow"><span></span> 생명공학 × 컴퓨터공학</p>
+      <h1>영양분에 따른<br class="mobile-break"> 미생물 군집 성장 시뮬레이터</h1>
+      <p>영양분의 양과 공간적 분포가 성장, 분열, 사멸에 어떤 영향을 주는지 관찰하는 격자 기반 가상실험.</p>
+      <div class="notice"><span aria-hidden="true">ⓘ</span> 교육용 모델 · 실제 배양 데이터가 아니며, 모든 수치는 시뮬레이션을 위한 가정값입니다.</div>
+    </section>
+    <section id="experiment" class="section">
+      <div class="section-heading"><div><p class="eyebrow">가상 배양 공간</p><h2>실험 시뮬레이션</h2></div><span class="status" id="runStatus" role="status">● 준비</span></div>
+      <div class="workspace">
+        <aside class="panel controls">
+          <h3>실험 조건</h3>
+          <p class="subtle">설정 변경 후 초기화하면 새 조건이 적용됩니다.</p>
+          <form id="settings" novalidate>
+            <fieldset><legend>영양분 분포</legend>
+              <div class="preset-options">
+                <label><input type="radio" name="preset" value="A" checked><span><b>A</b> 균등 · 풍부<small>칸당 100</small></span></label>
+                <label><input type="radio" name="preset" value="B"><span><b>B</b> 균등 · 부족<small>칸당 10</small></span></label>
+                <label><input type="radio" name="preset" value="C"><span><b>C</b> 위쪽 집중<small>총량 A와 동일</small></span></label>
+              </div>
+            </fieldset>
+            <div class="field"><label for="model">성장 모델</label><select id="model"><option value="basic">기본 모델</option><option value="monod">Monod 관계 기반 모델</option></select></div>
+            <div class="field"><label for="size">격자 크기</label><select id="size"><option value="3">3 × 3 (기본)</option><option value="10">10 × 10</option><option value="20">20 × 20</option></select></div>
+            <div class="field"><label for="nutrient">초기 영양분 <small>균등 배치 기준 칸당</small></label><input id="nutrient" type="number" min="0" max="1000" step="any" value="100" required><small id="initialPreview"></small></div>
+            <div class="field"><label for="threshold">분열 기준 에너지</label><input id="threshold" type="number" min="0.01" max="10000" step="any" value="50" required></div>
+            <div class="field"><label for="diffusion">확산 비율 <output id="diffusionValue" for="diffusion">0.20</output></label><input id="diffusion" type="range" min="0" max="1" step="0.01" value="0.2"><div class="range-labels"><span>0 · 없음</span><span>1 · 최대</span></div></div>
+            <div class="field"><label for="death">사멸 기준 영양분</label><input id="death" type="number" min="0" max="1000" step="any" value="0.01" required></div>
+            <div class="field"><label for="seed">난수 시드 <small>무작위 선택의 시작값</small></label><input id="seed" type="number" min="0" max="4294967295" step="1" value="42" required></div>
+            <div class="field"><label for="speed">실행 속도 <output id="speedValue" for="speed">4 단계/초</output></label><input id="speed" type="range" min="1" max="20" value="4" step="1"></div>
+            <div id="settingsStatus" class="settings-note" role="status">기본 설정이 적용되었습니다.</div>
+            <button type="button" id="applyBtn" class="button full">설정 적용 및 초기화</button>
+          </form>
+        </aside>
+        <div class="lab">
+          <div class="metrics">
+            <article class="metric"><span>현재 단계</span><strong id="stepStat">0<small> / 100</small></strong><div class="progress"><div id="progressFill"></div></div></article>
+            <article class="metric"><span>미생물 개체 수</span><strong id="countStat">1</strong><small id="birthStat">분열 0 · 사멸 0</small></article>
+            <article class="metric"><span>남은 영양분</span><strong id="nutrientStat">900</strong><small id="consumedStat">소비 0</small></article>
+            <article class="metric"><span>최대 개체 수</span><strong id="peakStat">1</strong><small id="peakStepStat">최초 0단계</small></article>
+            <article class="metric"><span>공간 점유율</span><strong id="occupancyStat">11.1%</strong><small id="capacityStat">1 / 9칸</small></article>
+            <article class="metric"><span>초기 영양분 총량</span><strong id="initialStat">900</strong><small id="appliedStat">A · 기본 모델</small></article>
+          </div>
+          <article class="panel dish-panel">
+            <div class="panel-heading"><div><h3>미생물 격자</h3><p class="subtle" id="gridSubtitle">3 × 3 · 0단계</p></div><span class="small-tag" id="appliedSeed">시드 42</span></div>
+            <div class="dish-layout">
+              <div class="dish-main">
+                <div id="grid" class="microbe-grid" aria-label="가상 배양 격자"></div>
+                <div class="legend"><span><i class="microbe-dot"></i> 미생물</span><span><i class="color-scale"></i> 영양분 적음 → 많음</span></div>
+                <p class="subtle scale-info" id="scaleInfo">색상 기준: 0 ~ 100</p>
+              </div>
+              <div class="cell-inspector">
+                <h4>선택한 칸</h4><p class="subtle">격자의 칸을 누르면 상태를 확인할 수 있습니다.</p>
+                <dl><div><dt>좌표 (행, 열)</dt><dd id="cellCoord">(1, 1)</dd></div><div><dt>상태</dt><dd id="cellState">미생물 존재</dd></div><div><dt>영양분</dt><dd id="cellNutrient">100</dd></div><div><dt>성장 에너지</dt><dd id="cellEnergy">0</dd></div></dl>
+                <div class="last-step"><h4>최근 단계</h4><p id="stepNote">초기 미생물 1개를 배치했습니다.</p></div>
+              </div>
+            </div>
+            <div class="play-controls">
+              <button type="button" id="startBtn" class="button primary"><span aria-hidden="true">▶</span> 시작</button>
+              <button type="button" id="pauseBtn" class="button" disabled><span aria-hidden="true">Ⅱ</span> 일시정지</button>
+              <button type="button" id="stepBtn" class="button">1단계 실행</button>
+              <button type="button" id="resetBtn" class="button">초기화</button>
+              <button type="button" id="newSeedBtn" class="button">새 난수로 실험</button>
+            </div>
+            <p class="subtle" id="endMessage" aria-live="polite">100단계에서 자동으로 정지합니다.</p>
+          </article>
+          <div class="chart-grid">
+            <article class="panel chart-panel"><h3>미생물 개체 수 변화</h3><p class="subtle">단계별 살아 있는 개체 수</p><canvas id="populationChart" aria-label="단계별 미생물 개체 수 선 그래프" role="img"></canvas></article>
+            <article class="panel chart-panel"><h3>남은 영양분 변화</h3><p class="subtle">전체 격자에 남은 양</p><canvas id="nutrientChart" aria-label="단계별 남은 영양분 선 그래프" role="img"></canvas></article>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="comparison" class="section">
+      <div class="section-heading"><div><p class="eyebrow">비교 가상실험</p><h2>조건에 따라 어떻게 달라질까?</h2></div></div>
+      <article class="panel comparison-panel">
+        <div class="compare-top">
+          <div class="segmented" role="group" aria-label="비교 방식"><button id="compareConditions" class="selected" type="button" aria-pressed="true">영양분 조건 A/B/C</button><button id="compareModels" type="button" aria-pressed="false">성장 모델 비교</button></div>
+          <button type="button" id="compareBtn" class="button primary">100단계 비교 실행</button>
+        </div>
+        <p id="compareInfo" class="subtle">A/B/C는 표준 초기 영양분(100 / 10 / 100)을 사용합니다. 적용된 나머지 설정은 동일하게 유지합니다.</p>
+        <div id="compareMeta" class="compare-meta"></div>
+        <div id="compareLegend" class="chart-legend"></div>
+        <div class="chart-grid">
+          <article class="chart-panel inset"><h3>개체 수 비교</h3><canvas id="comparisonPopulation" role="img" aria-label="조건별 개체 수 그래프"></canvas></article>
+          <article class="chart-panel inset"><h3>영양분 총량 비교</h3><canvas id="comparisonNutrient" role="img" aria-label="조건별 남은 영양분 그래프"></canvas></article>
+        </div>
+        <div class="table-scroll"><table><caption>독립 실험의 100단계 결과</caption><thead><tr><th scope="col">실험</th><th scope="col">초기 영양분</th><th scope="col">최대 개체 수</th><th scope="col">최초 최대 단계</th><th scope="col">최종 개체 수</th><th scope="col">최종 영양분</th></tr></thead><tbody id="compareTable"></tbody></table></div>
+        <p class="subtle" id="compareConclusion"></p>
+        <div class="compare-reminder"><strong>비교할 때 생각해 보기</strong><p>A와 B는 동일한 배치에서 영양분 양이 다릅니다. A와 C는 총량이 동일하지만 배치가 다릅니다. 같은 시드로 비교하고, 다른 시드에서도 반복해 결과가 얼마나 달라지는지 확인하세요.</p></div>
+      </article>
+    </section>
+    <section id="about" class="section about">
+      <div class="section-heading"><div><p class="eyebrow">모델의 이해</p><h2>생명현상을 계산 규칙으로</h2></div></div>
+      <p class="intro">복잡한 미생물 군집을 작은 칸으로 나누고, 영양분과 미생물의 성장 에너지를 계산하여 공간 경쟁과 군집의 변화를 탐구합니다. 실제 균주의 성장을 예측하는 것이 아니라, 생명현상을 컴퓨터 알고리즘으로 표현해 보는 것이 목적입니다.</p>
+      <div class="rule-grid">
+        <article class="panel rule"><span class="rule-icon">01</span><h3>확산</h3><p>각 칸의 영양분 일부를 상하좌우 네 방향으로 나눕니다. 격자 밖으로 향하는 양은 원래 칸에 남습니다. 새로운 격자에 계산하므로 확산 전후 총량이 보존됩니다.</p><code>diffuseNutrient()</code></article>
+        <article class="panel rule"><span class="rule-icon">02</span><h3>사멸과 소비</h3><p>확산 후 각 미생물 위치의 영양분이 사멸 기준 이하라면 제거합니다. 살아 있는 미생물은 현재 칸의 영양분을 모두 소비하고 성장 에너지를 얻습니다.</p><code>consumeNutrient()</code></article>
+        <article class="panel rule"><span class="rule-icon">03</span><h3>분열과 공간 경쟁</h3><p>에너지가 기준 이상이고 상하좌우 빈 칸이 있으면 무작위로 한 곳을 선택합니다. 부모 에너지는 70%를 유지하고 자식은 0에서 시작합니다.</p><code>divideBacterium()</code></article>
+        <article class="panel rule"><span class="rule-icon">04</span><h3>상태 갱신</h3><p>단계 시작 시 미생물 목록을 복사해 처리 대상을 고정합니다. 새 자식은 다음 단계부터 처리됩니다. 기존 개체는 순서대로 처리되므로 완전한 동시 갱신은 아닙니다.</p><code>runStep()</code></article>
+      </div>
+      <div class="model-grid">
+        <article class="panel"><h3>기본 성장 모델</h3><p>소비한 영양분 <i>S</i>만큼 에너지가 증가합니다.</p><div class="formula">ΔE = S</div><p class="subtle">S = 50 → 에너지 +50</p></article>
+        <article class="panel"><h3>Monod 관계 기반 성장 모델</h3><p>영양분에 따른 성장 효과를 반영하여 에너지 증가량에 0~1 사이의 비율을 곱합니다.</p><div class="formula">ΔE = S × S / (50 + S)</div><p class="subtle">S = 50 → 에너지 +25. 실제 Monod 성장식 전체를 재현한 모델은 아닙니다.</p></article>
+      </div>
+      <article class="panel explanation"><h3>Python에서 JavaScript로</h3><p>Python의 2차원 리스트는 JavaScript의 배열(Array), 미생물 딕셔너리는 객체(Object)로 바뀝니다. 좌표 검사·반복문·조건문·함수의 계산 순서는 유지했습니다. 브라우저에서는 계산 결과를 격자와 그래프로 연결합니다.</p>
+        <div class="mapping"><code>find_empty_neighbors → findEmptyNeighbors</code><code>diffuse_nutrient → diffuseNutrient</code><code>consume_nutrient → consumeNutrient</code><code>run_step → runStep</code></div>
+      </article>
+      <article class="panel explanation limits"><h3>모델의 가정과 한계</h3><ul><li>실제 미생물을 배양하거나 측정한 데이터가 아닙니다. 모든 입력값과 에너지는 교육용 가정입니다.</li><li>1단계(step)는 계산을 한 번 수행하는 단위이며 실제 시간과 직접 대응하지 않습니다.</li><li>온도, pH(산성도), 산소, 실제 균주의 특성, 세포 크기 등은 고려하지 않습니다.</li><li>즉시 사멸, 모든 영양분 소비, 부모 에너지 70% 유지 등은 단순화한 규칙입니다. 실제 모든 미생물에 적용되지 않습니다.</li><li>한 번의 난수 조건이나 가상실험으로 실제 미생물의 성장 결과를 일반화할 수 없습니다.</li></ul></article>
+      <article class="panel verification"><div class="panel-heading"><div><h3>알고리즘 검증</h3><p class="subtle">현재 실험에 영향을 주지 않는 독립 검사입니다.</p></div><button id="verifyBtn" type="button" class="button">검증 실행</button></div><ul id="verifyResults" class="verification-list" aria-live="polite"></ul></article>
+    </section>
+  </main>
+  <footer><span>미생물 군집 성장 시뮬레이터</span><span>생명공학·컴퓨터공학 융합 탐구 · 교육용</span></footer>
+  <noscript>이 시뮬레이터는 JavaScript를 활성화해야 작동합니다.</noscript>
+</body>
+</html>
